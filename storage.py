@@ -202,6 +202,38 @@ class Storage:
         finally:
             conn.close()
 
+    def prune_chat_conversations(self, keep: int = 20) -> list[str]:
+        """Remove conversas de partidas fora das `keep` mais recentes.
+
+        Devolve os IDs do agy apagados, para o chamador limpar os arquivos
+        correspondentes no CLI.
+        """
+        keep = max(1, int(keep))
+        conn = self._connect()
+        try:
+            rows = conn.execute(
+                """
+                SELECT cc.game_id, cc.conversation_id
+                FROM chat_conversations cc
+                WHERE cc.game_id NOT IN (
+                    SELECT id FROM games ORDER BY id DESC LIMIT ?
+                )
+                """,
+                (keep,),
+            ).fetchall()
+            if not rows:
+                return []
+            game_ids = [int(row["game_id"]) for row in rows]
+            placeholders = ",".join("?" for _ in game_ids)
+            with conn:
+                conn.execute(
+                    f"DELETE FROM chat_conversations WHERE game_id IN ({placeholders})",
+                    game_ids,
+                )
+            return [str(row["conversation_id"]) for row in rows]
+        finally:
+            conn.close()
+
     def clear_chat_conversation(self, game_id: int) -> None:
         conn = self._connect()
         try:

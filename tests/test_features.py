@@ -277,3 +277,20 @@ def test_agy_retoma_conversa_salva() -> None:
 
     sem = main._agy_args("/usr/bin/agy")
     assert "--conversation" not in sem
+
+
+def test_poda_mantem_conversas_das_partidas_recentes(tmp_path) -> None:
+    from storage import Storage
+
+    storage = Storage(tmp_path / "poda.db")
+    games = [storage.create_game()["id"] for _ in range(22)]
+    for index, game_id in enumerate(games):
+        storage.set_chat_conversation(game_id, f"conv-{index}")
+
+    removed = storage.prune_chat_conversations(keep=20)
+
+    assert sorted(removed) == ["conv-0", "conv-1"]
+    assert storage.get_chat_conversation(games[0]) is None
+    assert storage.get_chat_conversation(games[1]) is None
+    assert storage.get_chat_conversation(games[2]) == "conv-2"
+    assert storage.get_chat_conversation(games[-1]) == "conv-21"

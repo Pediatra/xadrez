@@ -14,7 +14,7 @@ from typing import Any, AsyncIterator, Awaitable, Callable, Literal
 import chess
 import chess.engine
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
@@ -64,6 +64,7 @@ AGY_MODEL = os.getenv("AGY_MODEL", "gemini-4-hydrogen-high").strip()
 AGY_EFFORT = os.getenv("AGY_EFFORT", "high").strip().lower()
 AGY_TIMEOUT_SECONDS = max(1.0, _env_number("AGY_TIMEOUT_SECONDS", 120.0))
 AGY_MAX_CONCURRENCY = max(1, int(_env_number("AGY_MAX_CONCURRENCY", 1)))
+CHAT_CONVERSATIONS_KEEP = max(1, int(_env_number("CHAT_CONVERSATIONS_KEEP", 20)))
 AGY_SANDBOX = os.getenv("AGY_SANDBOX", "1").strip().lower() not in {
     "0",
     "false",
@@ -1489,6 +1490,36 @@ async def health() -> dict[str, Any]:
     }
 
 
+async def _prune_chat_conversations() -> None:
+    """Mantém só as conversas das partidas mais recentes, no SQLite e no agy."""
+    try:
+        removed = await asyncio.to_thread(
+            storage.prune_chat_conversations, CHAT_CONVERSATIONS_KEEP
+        )
+    except Exception:
+        logger.warning("Falha ao podar conversas antigas no SQLite", exc_info=True)
+        return
+    if not removed:
+        return
+
+    agy_path = resolve_agy_path()
+    if not _is_executable(agy_path):
+        return
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            agy_path,
+            "conversations",
+            "clean",
+            "--yes",
+            *removed,
+            stdout=asyncio.subprocess.DEVNULL,
+            stderr=asyncio.subprocess.DEVNULL,
+        )
+        await asyncio.wait_for(proc.wait(), timeout=30)
+    except Exception:
+        logger.warning("Falha ao apagar conversas antigas do agy", exc_info=True)
+
+
 async def _streaming_agy_response(
     prompt: str,
     request: Request,
@@ -1560,7 +1591,10 @@ async def session_set_current(body: CurrentGameRequest) -> dict[str, Any]:
 
 
 @app.post("/session/resign")
-async def session_resign(body: ResignRequest) -> dict[str, Any]:
+async def session_resign(
+    body: ResignRequest,
+    background: BackgroundTasks,
+) -> dict[str, Any]:
     game_id = body.game_id
     if game_id is None:
         current = await asyncio.to_thread(storage.get_current_game)
@@ -1602,6 +1636,7 @@ async def session_resign(body: ResignRequest) -> dict[str, Any]:
         body.student_level,
         body.start_fen,
     )
+    background.add_task(_prune_chat_conversations)
     return {
         "ended_game_id": ended_game_id,
         "result": result,
@@ -1610,13 +1645,18 @@ async def session_resign(body: ResignRequest) -> dict[str, Any]:
 
 
 @app.post("/games")
-async def create_game(body: CreateGameRequest) -> dict[str, Any]:
-    return await asyncio.to_thread(
+async def create_game(
+    body: CreateGameRequest,
+    background: BackgroundTasks,
+) -> dict[str, Any]:
+    game = await asyncio.to_thread(
         storage.create_game,
         body.level,
         body.student_level,
         body.start_fen,
     )
+    background.add_task(_prune_chat_conversations)
+    return game
 
 
 @app.get("/games")

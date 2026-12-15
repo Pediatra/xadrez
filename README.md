@@ -349,6 +349,12 @@ conversa nova; o chat visual também é limpo. Exercícios não enviam `game_id`
 Se o ID salvo tiver sido apagado pelo `agy`, a primeira tentativa volta vazia e
 o backend refaz o turno sem contexto, gravando o novo ID.
 
+A limpeza é automática: ao criar uma partida (**Novo Jogo**, **Desistir** ou
+`POST /games`), o backend mantém as conversas das `CHAT_CONVERSATIONS_KEEP`
+partidas mais recentes (padrão 20, configurável no `.env`), apaga as linhas
+antigas de `chat_conversations` e roda `agy conversations clean --yes` para
+esses IDs. A limpeza roda em background, depois da resposta.
+
 Cada evento SSE é uma linha `data:` com JSON incremental:
 
 ```text
