@@ -184,6 +184,13 @@ o caminho do `agy`, se ele existe e qual `AGY_MODEL` está em uso.
   o tabuleiro desenha uma seta vermelha no lance jogado e uma verde no melhor
   lance do Stockfish. O treinador **não** analisa automaticamente: aparece o
   botão **Pedir análise ao treinador** ao lado da classificação.
+- **Leitura do tabuleiro** (bloco recolhível abaixo dos controles) liga camadas
+  de apoio, calculadas no próprio navegador: peças em risco, casas atacadas por
+  cada lado e zona central. Peças **sem nenhum defensor** aparecem com um anel
+  âmbar fino; peças **atacadas sem defesa suficiente** (ou defendidas por algo
+  mais barato que o atacante) aparecem com um anel vermelho grosso. Com tudo
+  desligado, nada é desenhado. As camadas ficam por baixo das setas de erro e
+  dos destaques clicáveis do treinador, sem apagá-los.
 - Ao pedir a análise, a **Lousa do treinador** abre à esquerda do tabuleiro
   principal, com o chat à direita. Ela tem um tabuleiro virtual e duas abas:
   **Sua jogada** mostra seu lance e a continuação que o adversário pode forçar;
@@ -347,6 +354,8 @@ O processo é encerrado no `finally` em caso de timeout ou desconexão do client
     ├── index.html     # layout semântico
     ├── style.css      # Pico CSS + ajustes
     ├── app.js         # chess.js, Chessground, fetch/SSE
+    ├── features/      # camadas de aprendizado (módulos ES, sem build)
+    │   └── board-read.js  # peças em risco, casas atacadas, centro
     └── favicon.svg    # ícone de cavalo na aba do navegador
 
 xadrez.db               # criado em runtime; fica fora do Git

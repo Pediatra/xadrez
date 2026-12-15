@@ -123,6 +123,36 @@
           </label>
         </div>
 
+        <details class="board-read" id="board-read">
+          <summary>Leitura do tabuleiro</summary>
+          <div class="board-read-body">
+            <div class="board-read-toggles">
+              <label class="board-read-toggle">
+                <input type="checkbox" id="read-risk">
+                <span>Peças em risco</span>
+              </label>
+              <label class="board-read-toggle">
+                <input type="checkbox" id="read-attacked-mine">
+                <span>Casas atacadas por mim</span>
+              </label>
+              <label class="board-read-toggle">
+                <input type="checkbox" id="read-attacked-theirs">
+                <span>Casas atacadas pelo oponente</span>
+              </label>
+              <label class="board-read-toggle">
+                <input type="checkbox" id="read-center">
+                <span>Zona central</span>
+              </label>
+            </div>
+            <p class="board-read-legend">
+              <span class="legend-item"><i class="legend-dot legend-loose" aria-hidden="true"></i> sem nenhum defensor</span>
+              <span class="legend-item"><i class="legend-dot legend-hanging" aria-hidden="true"></i> atacada sem defesa suficiente</span>
+              <span class="legend-item"><i class="legend-dot legend-attacked" aria-hidden="true"></i> casa atacada</span>
+              <span class="legend-item"><i class="legend-dot legend-center" aria-hidden="true"></i> centro</span>
+            </p>
+          </div>
+        </details>
+
         <p id="engine-warning" class="warning" role="alert" hidden></p>
 
         <section class="moves" aria-labelledby="moves-heading">

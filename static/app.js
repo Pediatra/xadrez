@@ -1,5 +1,9 @@
 import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/+esm";
 import { Chessground } from "https://cdn.jsdelivr.net/npm/chessground@9.1.1/dist/chessground.min.js";
+import {
+  initBoardRead,
+  boardReadShapes,
+} from "./features/board-read.js";
 
 const START_FEN = new Chess().fen();
 const NEUTRAL_EVAL = Object.freeze({
@@ -814,11 +818,42 @@ function init() {
           opacity: 0.82,
           lineWidth: 10,
         },
+        loose: {
+          key: "loose",
+          color: "#fbbf24",
+          opacity: 0.9,
+          lineWidth: 4,
+        },
+        hanging: {
+          key: "hanging",
+          color: "#f87171",
+          opacity: 0.95,
+          lineWidth: 9,
+        },
+        attackedWhite: {
+          key: "attackedWhite",
+          color: "#60a5fa",
+          opacity: 0.4,
+          lineWidth: 6,
+        },
+        attackedBlack: {
+          key: "attackedBlack",
+          color: "#c084fc",
+          opacity: 0.4,
+          lineWidth: 6,
+        },
+        centerZone: {
+          key: "centerZone",
+          color: "#34d399",
+          opacity: 0.32,
+          lineWidth: 5,
+        },
       },
     },
   });
 
   bindEvents();
+  initBoardRead({ getGame: () => state.game, redraw: applyBoardShapes });
   renderBoard(lastMoveFromHistory());
   renderMoves();
   updateEvalForCurrentFen();
@@ -980,6 +1015,7 @@ function renderBoard(lastMove) {
   updateTurnPill();
   updateUndoButton();
   hideCastlingHint();
+  applyBoardShapes();
 }
 
 function renderMoves() {
@@ -1176,7 +1212,13 @@ function applyBoardShapes() {
   if (!ground) return;
 
   const reference = state.referenceHover ?? state.referencePin;
-  const shapes = [...state.baseShapes];
+  // Camadas, de baixo para cima: leitura do tabuleiro (círculos de leitura),
+  // setas de erro/melhor lance e, por último, os destaques de referência do
+  // treinador. Assim os toggles de leitura nunca apagam setas nem destaques.
+  const shapes = [
+    ...boardReadShapes(),
+    ...state.baseShapes,
+  ];
   const squareBrush = reference?.invalid ? "referenceInvalid" : "reference";
   const arrowBrush = reference?.invalid
     ? "referenceInvalidArrow"
