@@ -699,13 +699,7 @@ function applyServerGame(gameData, { resetChat = false } = {}) {
   hideCoachBoard();
   ui.botLevel.value = String(state.level);
 
-  if (resetChat) {
-    const greeting = ui.chatMessages.querySelector(".chat-bubble.trainer");
-    for (const child of [...ui.chatMessages.children]) {
-      if (child !== greeting) child.remove();
-    }
-    state.chatLog = [];
-  }
+  if (resetChat) resetChatView();
 
   renderBoard(lastMoveFromHistory());
   renderMoves();
@@ -1981,6 +1975,16 @@ function rollbackMove(fenAfterUser, message) {
   appendChatNote(`⚠️ Análise indisponível: ${message}`);
 }
 
+function resetChatView() {
+  // Mantém só a saudação inicial; cada partida começa com conversa limpa no
+  // visual e no texto salvo (a conversa do agente também é por partida).
+  const greeting = ui.chatMessages.querySelector(".chat-bubble.trainer");
+  for (const child of [...ui.chatMessages.children]) {
+    if (child !== greeting) child.remove();
+  }
+  state.chatLog = [];
+}
+
 function resetGameBoard({ gameId = null, startFen = START_FEN } = {}) {
   state.moveController?.abort();
   state.moveController = null;
@@ -2060,6 +2064,7 @@ function exitDrill() {
 function startNewGame() {
   leaveDrillMode();
   const previousGameId = resetGameBoard();
+  resetChatView();
   if (previousGameId) {
     void endGameRecord(previousGameId, "new_game");
   }
@@ -2121,6 +2126,7 @@ async function resignGame() {
     }
 
     state.lastAction = "resign";
+    resetChatView();
     appendChatNote(
       payload.ended_game_id
         ? `Você desistiu da partida #${payload.ended_game_id}. Nova partida iniciada.`
@@ -2224,6 +2230,8 @@ function buildChatPayload(message, analysis = null) {
     student_level: state.trainerLevel,
     analysis: analysis ?? currentAnalysisContext(),
     opening_notes: state.drill ? null : openingNotes(state.game),
+    // Conversa do agente por partida; drills não herdam a partida salva.
+    game_id: state.drill ? null : state.gameId,
   };
 }
 

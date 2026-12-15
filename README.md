@@ -341,6 +341,14 @@ não recebeu os dados. Se a última análise do lance do aluno ainda corresponde
 ao tabuleiro, o frontend também a anexa automaticamente (lance jogado,
 classificação, perda em centipawns e melhor lance).
 
+O campo opcional `game_id` liga o chat a uma conversa do `agy` por partida: o
+ID devolvido pelo CLI é guardado na tabela `chat_conversations` (SQLite) e
+reaproveitado com `--conversation` nas mensagens seguintes. Uma partida
+nova — **Novo Jogo** ou **Desistir** — recebe outro `game_id` e, portanto, uma
+conversa nova; o chat visual também é limpo. Exercícios não enviam `game_id`.
+Se o ID salvo tiver sido apagado pelo `agy`, a primeira tentativa volta vazia e
+o backend refaz o turno sem contexto, gravando o novo ID.
+
 Cada evento SSE é uma linha `data:` com JSON incremental:
 
 ```text

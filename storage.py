@@ -158,7 +158,55 @@ class Storage:
                     value TEXT NOT NULL,
                     updated_at TEXT NOT NULL
                 );
+
+                CREATE TABLE IF NOT EXISTS chat_conversations (
+                    game_id INTEGER PRIMARY KEY
+                        REFERENCES games(id) ON DELETE CASCADE,
+                    conversation_id TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
                 """
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+    def get_chat_conversation(self, game_id: int) -> str | None:
+        """ID da conversa do agy ligada a esta partida, se já existir."""
+        conn = self._connect()
+        try:
+            row = conn.execute(
+                "SELECT conversation_id FROM chat_conversations WHERE game_id = ?",
+                (game_id,),
+            ).fetchone()
+            return str(row["conversation_id"]) if row else None
+        finally:
+            conn.close()
+
+    def set_chat_conversation(self, game_id: int, conversation_id: str) -> None:
+        """Guarda o ID devolvido pelo agy para continuar a conversa da partida."""
+        conn = self._connect()
+        try:
+            conn.execute(
+                """
+                INSERT INTO chat_conversations
+                    (game_id, conversation_id, updated_at)
+                VALUES (?, ?, ?)
+                ON CONFLICT(game_id) DO UPDATE SET
+                    conversation_id = excluded.conversation_id,
+                    updated_at = excluded.updated_at
+                """,
+                (game_id, conversation_id, utc_now()),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+    def clear_chat_conversation(self, game_id: int) -> None:
+        conn = self._connect()
+        try:
+            conn.execute(
+                "DELETE FROM chat_conversations WHERE game_id = ?", (game_id,)
             )
             conn.commit()
         finally:

@@ -221,3 +221,59 @@ def test_prompt_do_chat_sem_snapshot_nao_promete_motor() -> None:
     assert "AVALIAÇÃO DO STOCKFISH NA POSIÇÃO ATUAL" not in prompt
     assert "nunca diga que não os recebeu" in prompt
     assert "Só diga que não há avaliação do Stockfish" in prompt
+
+
+# --- conversa do agente por partida ---------------------------------------
+
+
+def test_conversa_do_agente_fica_ligada_a_partida(tmp_path) -> None:
+    from storage import Storage
+
+    storage = Storage(tmp_path / "conv.db")
+    game = storage.create_game()
+    other = storage.create_game()
+
+    assert storage.get_chat_conversation(game["id"]) is None
+    storage.set_chat_conversation(game["id"], "conv-1")
+    assert storage.get_chat_conversation(game["id"]) == "conv-1"
+    assert storage.get_chat_conversation(other["id"]) is None
+
+    storage.set_chat_conversation(game["id"], "conv-2")
+    assert storage.get_chat_conversation(game["id"]) == "conv-2"
+
+    storage.clear_chat_conversation(game["id"])
+    assert storage.get_chat_conversation(game["id"]) is None
+
+
+def test_exclusao_da_partida_apaga_a_conversa(tmp_path) -> None:
+    import sqlite3
+
+    from storage import Storage
+
+    storage = Storage(tmp_path / "conv-cascade.db")
+    game = storage.create_game()
+    storage.set_chat_conversation(game["id"], "conv-x")
+
+    conn = sqlite3.connect(storage.path)
+    try:
+        conn.execute("PRAGMA foreign_keys = ON")
+        conn.execute("DELETE FROM games WHERE id = ?", (game["id"],))
+        conn.commit()
+        count = conn.execute(
+            "SELECT COUNT(*) FROM chat_conversations WHERE game_id = ?",
+            (game["id"],),
+        ).fetchone()[0]
+    finally:
+        conn.close()
+    assert count == 0
+
+
+def test_agy_retoma_conversa_salva() -> None:
+    import main
+
+    args = main._agy_args("/usr/bin/agy", "conv-123")
+    assert "--conversation" in args
+    assert args[args.index("--conversation") + 1] == "conv-123"
+
+    sem = main._agy_args("/usr/bin/agy")
+    assert "--conversation" not in sem

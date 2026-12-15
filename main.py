@@ -9,7 +9,7 @@ import os
 import shutil
 import signal
 from pathlib import Path
-from typing import Any, AsyncIterator, Literal
+from typing import Any, AsyncIterator, Awaitable, Callable, Literal
 
 import chess
 import chess.engine
@@ -223,6 +223,7 @@ class ChatRequest(BaseModel):
     student_level: Literal["beginner", "intermediate", "advanced"] = "beginner"
     analysis: ChatAnalysis | None = None
     opening_notes: str | None = Field(None, max_length=600)
+    game_id: int | None = Field(None, ge=1)
 
     @field_validator("message")
     @classmethod
@@ -1081,7 +1082,7 @@ def _sse(payload: dict[str, Any]) -> str:
     return f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
 
 
-def _agy_args(agy_path: str) -> list[str]:
+def _agy_args(agy_path: str, conversation_id: str | None = None) -> list[str]:
     args = [
         agy_path,
         "--print=",
@@ -1095,6 +1096,8 @@ def _agy_args(agy_path: str) -> list[str]:
         AGY_EFFORT,
         "--disable-slash-commands",
     ]
+    if conversation_id:
+        args.extend(["--conversation", conversation_id])
     if AGY_SANDBOX:
         args.append("--sandbox")
     return args
@@ -1129,20 +1132,26 @@ async def _reap_process(proc: asyncio.subprocess.Process | None) -> None:
         pass
 
 
+RETRY_WITHOUT_CONVERSATION = "\x00retry-conversation\x00"
+
+
 async def _run_agy(
     prompt: str,
     request: Request,
     agy_path: str,
+    conversation_id: str | None = None,
+    conversation_hook: Callable[[str], Awaitable[None]] | None = None,
 ) -> AsyncIterator[str]:
     proc: asyncio.subprocess.Process | None = None
     pump_task: asyncio.Task[None] | None = None
     stderr_task: asyncio.Task[None] | None = None
     stderr_chunks: list[str] = []
     saw_result = False
+    sent_delta = False
 
     try:
         proc = await asyncio.create_subprocess_exec(
-            *_agy_args(agy_path),
+            *_agy_args(agy_path, conversation_id),
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
@@ -1235,10 +1244,33 @@ async def _run_agy(
                     continue
                 delta = step.get("text_delta")
                 if isinstance(delta, str) and delta:
+                    sent_delta = True
                     yield _sse({"delta": delta})
             elif event_type == "result":
                 result = event.get("result")
                 result = result if isinstance(result, dict) else {}
+                if (
+                    conversation_id
+                    and not sent_delta
+                    and result.get("status") == "ERROR"
+                ):
+                    # O ID salvo pode ter sido apagado/compactado pelo agy.
+                    # Recomeça sem contexto em vez de devolver um erro vazio.
+                    saw_result = True
+                    yield RETRY_WITHOUT_CONVERSATION
+                    break
+                new_conversation = result.get("conversation_id")
+                if (
+                    conversation_hook is not None
+                    and isinstance(new_conversation, str)
+                    and new_conversation
+                ):
+                    try:
+                        await conversation_hook(new_conversation)
+                    except Exception:
+                        logger.warning(
+                            "Falha ao guardar a conversa do agy", exc_info=True
+                        )
                 yield _sse(
                     {
                         "done": True,
@@ -1336,6 +1368,8 @@ async def _stream_chat(
     prompt: str,
     request: Request,
     agy_path: str,
+    conversation_id: str | None = None,
+    conversation_hook: Callable[[str], Awaitable[None]] | None = None,
 ) -> AsyncIterator[str]:
     acquired = False
     try:
@@ -1347,7 +1381,23 @@ async def _stream_chat(
                 break
             except TimeoutError:
                 yield ": aguardando vaga na fila\n\n"
-        async for chunk in _run_agy(prompt, request, agy_path):
+        async for chunk in _run_agy(
+            prompt,
+            request,
+            agy_path,
+            conversation_id,
+            conversation_hook,
+        ):
+            if chunk == RETRY_WITHOUT_CONVERSATION:
+                async for retry_chunk in _run_agy(
+                    prompt,
+                    request,
+                    agy_path,
+                    None,
+                    conversation_hook,
+                ):
+                    yield retry_chunk
+                return
             yield chunk
     finally:
         if acquired:
@@ -1442,6 +1492,8 @@ async def health() -> dict[str, Any]:
 async def _streaming_agy_response(
     prompt: str,
     request: Request,
+    conversation_id: str | None = None,
+    conversation_hook: Callable[[str], Awaitable[None]] | None = None,
 ) -> StreamingResponse:
     agy_path = resolve_agy_path()
     if not _is_executable(agy_path):
@@ -1474,7 +1526,13 @@ async def _streaming_agy_response(
 
     try:
         response = StreamingResponse(
-            _stream_chat(prompt, request, agy_path),
+            _stream_chat(
+                prompt,
+                request,
+                agy_path,
+                conversation_id,
+                conversation_hook,
+            ),
             media_type="text/event-stream",
             headers={
                 "Cache-Control": "no-cache",
@@ -1711,4 +1769,24 @@ async def chat(body: ChatRequest, request: Request) -> StreamingResponse:
             logger.warning("Falha inesperada ao avaliar a posição do chat", exc_info=True)
 
     prompt = build_trainer_prompt(body, snapshot)
-    return await _streaming_agy_response(prompt, request)
+
+    conversation_id = None
+    conversation_hook = None
+    if body.game_id is not None:
+        conversation_id = await asyncio.to_thread(
+            storage.get_chat_conversation, body.game_id
+        )
+
+        async def save_conversation(new_id: str, game_id: int = body.game_id) -> None:
+            await asyncio.to_thread(
+                storage.set_chat_conversation, game_id, new_id
+            )
+
+        conversation_hook = save_conversation
+
+    return await _streaming_agy_response(
+        prompt,
+        request,
+        conversation_id=conversation_id,
+        conversation_hook=conversation_hook,
+    )
