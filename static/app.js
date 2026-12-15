@@ -6,6 +6,7 @@ import {
 } from "./features/board-read.js";
 import { initDrills } from "./features/drills.js";
 import { renderOpening, openingNotes } from "./features/opening.js";
+import { initHints } from "./features/hints.js";
 
 const START_FEN = new Chess().fen();
 const NEUTRAL_EVAL = Object.freeze({
@@ -85,6 +86,9 @@ const ui = {
   engineWarning: $("#engine-warning"),
   openingPanel: $("#opening-panel"),
   openingList: $("#opening-list"),
+  hintButton: $("#hint-button"),
+  hintLevel: $("#hint-level"),
+  hintText: $("#hint-text"),
   moveList: $("#move-list"),
   moveCount: $("#move-count"),
   chatMessages: $("#chat-messages"),
@@ -178,6 +182,7 @@ let ground = null;
 let scrollFrame = null;
 let reviewScrollFrame = null;
 let drillController = null;
+let hintsController = null;
 
 function fenKey(fen) {
   return fen.split(" ").slice(0, 4).join(" ");
@@ -869,6 +874,10 @@ function init() {
   }).then((controller) => {
     if (controller) drillController = controller;
   });
+  hintsController = initHints({
+    getGame: () => state.game,
+    canAsk: () => canUserMove(),
+  });
   renderBoard(lastMoveFromHistory());
   renderMoves();
   updateEvalForCurrentFen();
@@ -1035,6 +1044,7 @@ function renderBoard(lastMove) {
     list: ui.openingList,
     hidden: Boolean(state.drill),
   });
+  hintsController?.sync();
   applyBoardShapes();
 }
 

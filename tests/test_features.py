@@ -91,3 +91,91 @@ def test_list_drills_devolve_copia() -> None:
     second = drills.list_drills()
     assert second[0]["name"] != "alterado"
     assert "extra" not in second[0]["tips"]
+
+
+# --- dicas (MultiPV) -------------------------------------------------------
+
+
+def _info(multipv: int, uci: str, cp: int):
+    import chess.engine
+
+    return {
+        "multipv": multipv,
+        "score": chess.engine.PovScore(chess.engine.Cp(cp), chess.WHITE),
+        "pv": [chess.Move.from_uci(uci)],
+    }
+
+
+def test_parse_multipv_ordena_por_rank() -> None:
+    import hints
+
+    board = chess.Board()
+    infos = [_info(2, "d2d4", 10), _info(1, "e2e4", 30)]
+    lines = hints.parse_multipv(board, infos)
+    assert [line["rank"] for line in lines] == [1, 2]
+    assert lines[0]["san"] == "e4"
+    assert lines[0]["eval"] == "+0.30"
+
+
+def test_parse_multipv_aceita_uma_unica_linha() -> None:
+    import hints
+
+    board = chess.Board()
+    lines = hints.parse_multipv(board, _info(1, "e2e4", 25))
+    assert len(lines) == 1
+    assert lines[0]["uci"] == "e2e4"
+
+
+def test_parse_multipv_descarta_linha_sem_pv() -> None:
+    import hints
+
+    board = chess.Board()
+    sem_pv = {"multipv": 2, "score": None, "pv": []}
+    lines = hints.parse_multipv(board, [_info(1, "e2e4", 20), sem_pv])
+    assert [line["rank"] for line in lines] == [1]
+
+
+def test_descricao_usa_peca_e_casas_sem_san() -> None:
+    import hints
+
+    board = chess.Board()
+    text = hints.describe_move(board, chess.Move.from_uci("e2e4"))
+    assert "peão branco" in text
+    assert "e2" in text and "e4" in text
+    assert " e4" not in text.replace("até e4", "")
+
+
+def test_descricao_de_captura_e_roque() -> None:
+    import hints
+
+    capture = chess.Board("rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2")
+    text = hints.describe_move(capture, chess.Move.from_uci("e4d5"))
+    assert "captura" in text and "peão preto" in text and "d5" in text
+
+    castle = chess.Board("r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4")
+    text = hints.describe_move(castle, chess.Move.from_uci("e1g1"))
+    assert "pequeno roque" in text
+
+
+def test_niveis_de_dica_ficam_progressivos() -> None:
+    import hints
+
+    board = chess.Board()
+    lines = hints.parse_multipv(board, [_info(1, "e2e4", 30), _info(2, "g1f3", 20)])
+    payload = hints.build_hints(board, lines)
+    assert set(payload) == {"1", "2", "3"}
+    assert "Nf3" not in payload["3"]["text"]
+    assert "peão branco" in payload["2"]["text"]
+    assert "ala do rei" in payload["2"]["text"]
+    assert "peão branco" in payload["3"]["text"]
+
+
+def test_dica_em_posicao_terminada() -> None:
+    import hints
+
+    board = chess.Board("7k/6Q1/6K1/8/8/8/8/8 b - - 0 1")
+    assert board.is_checkmate()
+    payload = hints.empty_payload(board)
+    assert payload["game_over"] is True
+    assert payload["lines"] == []
+    assert "xeque-mate" in payload["hints"]["1"]["text"]

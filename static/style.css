@@ -836,6 +836,48 @@ cg-board square.current-premove {
   display: none;
 }
 
+.hint-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
+  margin: 0.6rem 0 0;
+}
+
+.hint-row button {
+  width: auto;
+  margin: 0;
+  padding: 0.45rem 0.7rem;
+  font-size: 0.78rem;
+}
+
+.hint-level {
+  color: var(--pico-muted-color);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.hint-text {
+  flex: 1 1 100%;
+  margin: 0;
+  padding: 0.55rem 0.65rem;
+  border-left: 3px solid var(--brand-strong);
+  border-radius: 0.4rem;
+  background: var(--soft-bg);
+  color: var(--pico-color);
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+
+.hint-text[hidden] {
+  display: none;
+}
+
+.hint-text[data-state="warn"] {
+  border-left-color: #fbbf24;
+  color: #fde68a;
+}
+
 .turn-pill,
 .quality-badge,
 .chat-status {

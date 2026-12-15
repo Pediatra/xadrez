@@ -19,6 +19,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
+import hints as hint_engine
 from drills import list_drills
 from storage import Storage
 
@@ -183,6 +184,21 @@ class MoveAndAnalyzeRequest(BaseModel):
     @classmethod
     def normalize_move(cls, value: str) -> str:
         return value.strip().lower()
+
+
+class HintRequest(BaseModel):
+    fen: str = Field(..., min_length=10, max_length=120)
+
+    @field_validator("fen")
+    @classmethod
+    def validate_fen(cls, value: str) -> str:
+        try:
+            board = chess.Board(value.strip())
+        except ValueError as exc:
+            raise ValueError("FEN inválido.") from exc
+        if not board.is_valid():
+            raise ValueError("FEN inválido ou posição ilegal.")
+        return board.fen()
 
 
 class ChatAnalysis(BaseModel):
@@ -398,6 +414,26 @@ def _analyse(
         raise StockfishFailure("O Stockfish não retornou avaliação para a posição.")
     pv = info.get("pv") or []
     return score, pv
+
+
+def _analyse_multi(
+    engine: chess.engine.SimpleEngine,
+    board: chess.Board,
+    depth: int,
+    seconds: float,
+    multipv: int = 3,
+) -> list[dict[str, Any]]:
+    try:
+        infos = engine.analyse(
+            board,
+            chess.engine.Limit(depth=depth, time=seconds),
+            multipv=multipv,
+        )
+    except (chess.engine.EngineError, chess.engine.EngineTerminatedError) as exc:
+        raise StockfishFailure(f"Falha na análise do Stockfish: {exc}") from exc
+    if isinstance(infos, dict):
+        return [infos]
+    return list(infos)
 
 
 def _score_cp(score: chess.engine.PovScore, pov: chess.Color) -> int:
@@ -620,6 +656,42 @@ def _move_and_analyze_sync(
             "game_over": board_after_bot.is_game_over(),
             "result": _game_result(board_after_bot),
         }
+    finally:
+        try:
+            engine.quit()
+        except Exception:
+            engine.close()
+
+
+def _hints_sync(fen: str) -> dict[str, Any]:
+    try:
+        board = chess.Board(fen)
+    except ValueError as exc:
+        raise MoveValidationError("FEN inválido.") from exc
+    if not board.is_valid():
+        raise MoveValidationError("FEN inválido ou posição ilegal.")
+
+    if board.is_game_over():
+        return hint_engine.empty_payload(board)
+
+    stockfish_path = resolve_stockfish_path()
+    if not stockfish_path:
+        raise StockfishUnavailable(
+            "Stockfish não encontrado. Instale o Stockfish e configure "
+            "STOCKFISH_PATH no .env (veja o README)."
+        )
+
+    engine = _open_engine(stockfish_path)
+    try:
+        infos = _analyse_multi(
+            engine,
+            board,
+            ANALYSIS_DEPTH,
+            ANALYSIS_TIME_SECONDS,
+            multipv=3,
+        )
+        lines = hint_engine.parse_multipv(board, infos, limit=3)
+        return hint_engine.build_payload(board, lines)
     finally:
         try:
             engine.quit()
@@ -1518,6 +1590,18 @@ async def review_game_feedback(
 async def drills() -> dict[str, Any]:
     """Catálogo de exercícios guiados (mates básicos e táticas)."""
     return {"drills": list_drills()}
+
+
+@app.post("/hints")
+async def hints(body: HintRequest) -> dict[str, Any]:
+    try:
+        return await asyncio.to_thread(_hints_sync, body.fen)
+    except MoveValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except StockfishUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except StockfishFailure as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 
 @app.post("/move-and-analyze")

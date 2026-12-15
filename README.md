@@ -250,6 +250,13 @@ o caminho do `agy`, se ele existe e qual `AGY_MODEL` está em uso.
   cavalos e bispos que saíram das casas iniciais, roque feito e avisos de dama
   adiantada ou peça movida várias vezes. O mesmo resumo é enviado ao treinador
   (`opening_notes`) para ele comentar a abertura sem inventar números.
+- **Dica** (ao lado do status) pede ao Stockfish três linhas (MultiPV=3) e
+  revela a orientação em três níveis: (1) o plano geral e a ameaça mais urgente,
+  sem nomear peças; (2) a peça e o setor do tabuleiro que merecem atenção;
+  (3) o lance descrito por extenso — peça, casa de origem, casa de destino e o
+  motivo (xeque, captura, defesa, desenvolvimento). O terceiro nível evita
+  notação SAN seca. Clicar de novo depois do nível 3 volta ao nível 1; ao mudar
+  a posição, a dica é descartada.
 - A aba **Revisor** mostra o histórico salvo em SQLite: partidas, todos os
   lances com classificação e avaliação, lances desfeitos, estatísticas de
   precisão/perda média, fases e peças mais frágeis, aberturas repetidas e
@@ -282,6 +289,12 @@ Devolve o catálogo de exercícios (`drills.py`) usado pelo seletor **Exercício
 `fen`, `objective`, `tips` e `accepted` (lances UCI aceitos nas táticas). O
 catálogo é validado na importação: FEN legal, brancas a jogar, posição não
 terminada e lances aceitos legais.
+
+### `POST /hints`
+
+Recebe `{"fen": "..."}` e devolve a análise MultiPV=3 (`lines` com rank, UCI,
+SAN, avaliação e PV) mais `hints` nos níveis 1, 2 e 3 em português. Posições
+terminadas devolvem `game_over: true` e uma explicação curta.
 
 ### `POST /move-and-analyze`
 
@@ -371,6 +384,7 @@ O processo é encerrado no `finally` em caso de timeout ou desconexão do client
 ├── main.py            # FastAPI, Stockfish, SSE do agy, /health
 ├── storage.py         # SQLite: partidas, lances, eventos e revisor
 ├── drills.py          # catálogo de exercícios guiados (FEN)
+├── hints.py           # dicas progressivas a partir do MultiPV
 ├── requirements.txt
 ├── .env.example
 ├── README.md
@@ -381,7 +395,8 @@ O processo é encerrado no `finally` em caso de timeout ou desconexão do client
     ├── features/      # camadas de aprendizado (módulos ES, sem build)
     │   ├── board-read.js  # peças em risco, casas atacadas, centro
     │   ├── drills.js      # seletor e objetivo dos exercícios
-    │   └── opening.js     # checklist dos princípios de abertura
+    │   ├── opening.js     # checklist dos princípios de abertura
+    │   └── hints.js       # botão de dica em três níveis
     └── favicon.svg    # ícone de cavalo na aba do navegador
 
 xadrez.db               # criado em runtime; fica fora do Git
