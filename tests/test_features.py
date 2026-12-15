@@ -179,3 +179,45 @@ def test_dica_em_posicao_terminada() -> None:
     assert payload["game_over"] is True
     assert payload["lines"] == []
     assert "xeque-mate" in payload["hints"]["1"]["text"]
+
+
+# --- chat com contexto do motor -------------------------------------------
+
+
+def _chat_request(message: str = "como estou?") -> object:
+    import main
+
+    return main.ChatRequest(
+        message=message,
+        fen="rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
+        pgn="1. e4",
+    )
+
+
+def test_prompt_do_chat_inclui_avaliacao_atual_do_motor() -> None:
+    import main
+
+    prompt = main.build_trainer_prompt(
+        _chat_request(),
+        {
+            "eval": "+0.35",
+            "best_move": "e5",
+            "best_move_uci": "e7e5",
+            "pv": ["e5", "Nf3"],
+            "alternatives": [{"san": "c5", "eval": "+0.20"}],
+        },
+    )
+    assert "AVALIAÇÃO DO STOCKFISH NA POSIÇÃO ATUAL" in prompt
+    assert "+0.35" in prompt
+    assert "e5 (e7e5)" in prompt
+    assert "c5 (+0.20)" in prompt
+    assert "não diga que a avaliação do motor está indisponível" in prompt
+
+
+def test_prompt_do_chat_sem_snapshot_nao_promete_motor() -> None:
+    import main
+
+    prompt = main.build_trainer_prompt(_chat_request())
+    assert "AVALIAÇÃO DO STOCKFISH NA POSIÇÃO ATUAL" not in prompt
+    assert "nunca diga que não os recebeu" in prompt
+    assert "Só diga que não há avaliação do Stockfish" in prompt

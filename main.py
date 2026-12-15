@@ -761,12 +761,45 @@ def _castling_summary(fen: str | None) -> str:
     )
 
 
-def build_trainer_prompt(request: ChatRequest) -> str:
+def _chat_engine_snapshot(fen: str) -> dict[str, Any] | None:
+    """Avaliação MultiPV da posição atual para dar números ao chat livre."""
+    try:
+        board = chess.Board(fen)
+    except ValueError:
+        return None
+    if not board.is_valid() or board.is_game_over():
+        return None
+
+    payload = _hints_sync(fen)
+    lines = payload.get("lines") or []
+    if not lines:
+        return None
+
+    best = lines[0]
+    return {
+        "turn": payload.get("turn"),
+        "eval": best.get("eval"),
+        "best_move": best.get("san"),
+        "best_move_uci": best.get("uci"),
+        "pv": best.get("pv_san") or [],
+        "alternatives": [
+            {"san": line.get("san"), "eval": line.get("eval")}
+            for line in lines[1:3]
+            if line.get("san")
+        ],
+    }
+
+
+def build_trainer_prompt(
+    request: ChatRequest,
+    engine_snapshot: dict[str, Any] | None = None,
+) -> str:
     lines = [
         "Você é um treinador de xadrez direto, didático e conciso, falando em português do Brasil.",
         "Sua tarefa é explicar ao aluno o conceito tático ou estratégico por trás dos números do Stockfish.",
         "Nunca invente lances, variantes, avaliações ou peças que não estejam nos dados abaixo.",
-        "Se os dados do motor não estiverem disponíveis, diga isso com franqueza e não invente um melhor lance.",
+        "Os dados da partida (FEN, PGN e roque) estão sempre presentes: nunca diga que não os recebeu.",
+        "Só diga que não há avaliação do Stockfish se a seção do motor realmente não aparecer abaixo; nesse caso não invente um melhor lance.",
         "Responda em no máximo 2 parágrafos, sem listas longas e sem markdown complicado.",
         "",
         *STUDENT_GUIDANCE[request.student_level],
@@ -781,6 +814,37 @@ def build_trainer_prompt(request: ChatRequest) -> str:
         "Histórico PGN:",
         _display_pgn(request.pgn),
     ]
+
+    if engine_snapshot:
+        evaluation = engine_snapshot.get("eval") or "desconhecida"
+        best_move = engine_snapshot.get("best_move")
+        best_uci = engine_snapshot.get("best_move_uci")
+        lines.extend(
+            [
+                "",
+                "AVALIAÇÃO DO STOCKFISH NA POSIÇÃO ATUAL",
+                f"Avaliação (ponto de vista das brancas): {evaluation}",
+            ]
+        )
+        if best_move:
+            uci = f" ({best_uci})" if best_uci else ""
+            lines.append(f"Melhor lance do motor agora: {best_move}{uci}")
+        pv = engine_snapshot.get("pv") or []
+        if pv:
+            lines.append(f"Linha principal: {' '.join(pv)}")
+        alternatives = engine_snapshot.get("alternatives") or []
+        if alternatives:
+            lines.append(
+                "Alternativas: "
+                + "; ".join(
+                    f"{item.get('san')} ({item.get('eval')})"
+                    for item in alternatives
+                )
+            )
+        lines.append(
+            "Esses números foram calculados pelo Stockfish agora. Use-os; "
+            "não diga que a avaliação do motor está indisponível."
+        )
 
     if request.opening_notes:
         lines.extend(
@@ -1637,5 +1701,14 @@ async def move_and_analyze(body: MoveAndAnalyzeRequest) -> dict[str, Any]:
 
 @app.post("/chat")
 async def chat(body: ChatRequest, request: Request) -> StreamingResponse:
-    prompt = build_trainer_prompt(body)
+    snapshot = None
+    if body.fen:
+        try:
+            snapshot = await asyncio.to_thread(_chat_engine_snapshot, body.fen)
+        except (MoveValidationError, StockfishUnavailable, StockfishFailure):
+            logger.warning("Sem avaliação do Stockfish para o chat", exc_info=True)
+        except Exception:
+            logger.warning("Falha inesperada ao avaliar a posição do chat", exc_info=True)
+
+    prompt = build_trainer_prompt(body, snapshot)
     return await _streaming_agy_response(prompt, request)

@@ -2203,13 +2203,26 @@ function analysisContext(result) {
   };
 }
 
+function currentAnalysisContext() {
+  const result = state.lastAnalysis;
+  const fen = state.game?.fen();
+  if (!result || !fen) return null;
+
+  // Só reaproveita a análise se ela descrever a posição que está no tabuleiro
+  // agora; caso contrário o treinador receberia números de outro momento.
+  const matches =
+    result.fen_after_bot === fen ||
+    (result.fen_after_user === fen && !result.bot_move);
+  return matches ? analysisContext(result) : null;
+}
+
 function buildChatPayload(message, analysis = null) {
   return {
     message,
     fen: state.game.fen(),
     pgn: state.game.pgn(),
     student_level: state.trainerLevel,
-    analysis,
+    analysis: analysis ?? currentAnalysisContext(),
     opening_notes: state.drill ? null : openingNotes(state.game),
   };
 }

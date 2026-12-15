@@ -329,9 +329,17 @@ perda de centipawns, classifica o lance e devolve, na mesma resposta:
 
 Recebe uma mensagem e o contexto opcional da partida e responde com
 `text/event-stream`. O frontend usa `fetch` + `ReadableStream`, pois
-`EventSource` não suporta POST. O campo O campo opcional `opening_notes` leva o checklist de abertura. `student_level` aceita `beginner`
-(padrão), `intermediate` ou `advanced`; o contexto `analysis` pode incluir a
+`EventSource` não suporta POST. O campo opcional `opening_notes` leva o
+checklist de abertura. `student_level` aceita `beginner` (padrão),
+`intermediate` ou `advanced`; o contexto `analysis` pode incluir a
 `refutation_pv` para o treinador explicar a sequência da lousa.
+
+Quando o `fen` é enviado, o backend roda uma análise MultiPV curta da posição
+atual e anexa ao prompt a avaliação, o melhor lance e as alternativas do
+Stockfish. Assim o chat livre sempre tem números do motor e não responde que
+não recebeu os dados. Se a última análise do lance do aluno ainda corresponder
+ao tabuleiro, o frontend também a anexa automaticamente (lance jogado,
+classificação, perda em centipawns e melhor lance).
 
 Cada evento SSE é uma linha `data:` com JSON incremental:
 
