@@ -19,6 +19,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
+from drills import list_drills
 from storage import Storage
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -1500,6 +1501,12 @@ async def review_game_feedback(
         raise HTTPException(status_code=404, detail="Partida não encontrada.")
     prompt = build_game_review_prompt(game_data, body.student_level)
     return await _streaming_agy_response(prompt, request)
+
+
+@app.get("/drills")
+async def drills() -> dict[str, Any]:
+    """Catálogo de exercícios guiados (mates básicos e táticas)."""
+    return {"drills": list_drills()}
 
 
 @app.post("/move-and-analyze")

@@ -89,6 +89,23 @@
         </div>
         <p class="castling-hint" id="castling-hint" hidden></p>
 
+        <section class="drill-bar" id="drill-bar" aria-label="Exercícios de fundamentos e táticas">
+          <div class="drill-picker">
+            <label for="drill-select">Exercício</label>
+            <select id="drill-select" name="drill-select">
+              <option value="">Partida livre</option>
+            </select>
+            <button id="drill-restart" type="button" class="secondary outline" disabled>
+              Reiniciar
+            </button>
+            <button id="drill-exit" type="button" class="secondary outline" hidden>
+              Sair do exercício
+            </button>
+          </div>
+          <div class="drill-objective" id="drill-objective" hidden></div>
+          <p class="drill-status" id="drill-status" hidden aria-live="polite"></p>
+        </section>
+
         <div class="controls" role="group" aria-label="Controles da partida">
           <button id="new-game" type="button">Novo Jogo</button>
           <button id="flip-board" type="button" class="secondary outline">Inverter Tabuleiro</button>

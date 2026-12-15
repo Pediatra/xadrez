@@ -31,6 +31,25 @@ function minAttackerValue(game, square, color) {
   return minimum;
 }
 
+// Se é a vez dessa peça e ela pode capturar de graça o atacante mais barato
+// (peça atacante sem defesa), ela não está perdida agora: ela toma primeiro.
+function canTakeAttackerFirst(game, square, piece) {
+  if (piece.color !== game.turn()) return false;
+  const enemyColor = piece.color === "w" ? "b" : "w";
+
+  for (const from of game.attackers(square, enemyColor)) {
+    const attacker = game.get(from);
+    if (!attacker) continue;
+    const attackerDefended = game.attackers(from, enemyColor).length > 0;
+    if (attackerDefended) continue;
+    const canCapture = game
+      .moves({ square, verbose: true })
+      .some((move) => move.to === from);
+    if (canCapture && pieceValue(attacker) >= pieceValue(piece)) return true;
+  }
+  return false;
+}
+
 /**
  * Classifica as peças em duas categorias que não se sobrepõem:
  * - "hanging": está atacada e não tem defesa suficiente (vale perder material);
@@ -58,6 +77,8 @@ export function readBoard(game) {
       if (ownDefenders === 0 && !inHomeArea) loose.push(square);
       continue;
     }
+
+    if (canTakeAttackerFirst(game, square, piece)) continue;
 
     if (ownDefenders === 0) {
       hanging.push(square);

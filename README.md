@@ -235,6 +235,16 @@ o caminho do `agy`, se ele existe e qual `AGY_MODEL` está em uso.
 - **Desistir** encerra a partida com derrota (resultado `0-1` quando você joga de
   brancas), registra o evento `resign` no histórico e começa outra partida do
   zero. É diferente de **Novo Jogo**, que encerra a anterior sem resultado.
+- **Exercício** (bloco abaixo do status) troca a partida livre por posições
+  isoladas de mate e tática: dama e rei, torre e rei, mate escada, mate do
+  fundo, garfo, cravada, espeto e peça pendurada. Você joga de brancas, o bot
+  defende no nível forte e o objetivo aparece acima do tabuleiro, com dicas em
+  **Como pensar**. **Reiniciar** volta à posição inicial e **Sair do exercício**
+  devolve a partida salva. O exercício não entra no SQLite, não altera a
+  partida em andamento e não grava lances no histórico: se a página recarregar,
+  você volta para a partida normal. Nos mates, o afogamento é avisado com uma
+  explicação (o rei fica sem casas, mas não está em xeque); nas táticas, vale o
+  lance esperado ou qualquer lance classificado como **Excelente**.
 - A aba **Revisor** mostra o histórico salvo em SQLite: partidas, todos os
   lances com classificação e avaliação, lances desfeitos, estatísticas de
   precisão/perda média, fases e peças mais frágeis, aberturas repetidas e
@@ -259,6 +269,14 @@ a profundidade e o `Skill Level` do Stockfish usados para escolher a resposta.
 ### `GET /health`
 
 Diagnóstico do Stockfish e do `agy`.
+
+### `GET /drills`
+
+Devolve o catálogo de exercícios (`drills.py`) usado pelo seletor **Exercício**:
+`id`, `name`, `category` (`mate` ou `tactic`), `kind` (`checkmate` ou `best`),
+`fen`, `objective`, `tips` e `accepted` (lances UCI aceitos nas táticas). O
+catálogo é validado na importação: FEN legal, brancas a jogar, posição não
+terminada e lances aceitos legais.
 
 ### `POST /move-and-analyze`
 
@@ -347,6 +365,7 @@ O processo é encerrado no `finally` em caso de timeout ou desconexão do client
 .
 ├── main.py            # FastAPI, Stockfish, SSE do agy, /health
 ├── storage.py         # SQLite: partidas, lances, eventos e revisor
+├── drills.py          # catálogo de exercícios guiados (FEN)
 ├── requirements.txt
 ├── .env.example
 ├── README.md
@@ -355,7 +374,8 @@ O processo é encerrado no `finally` em caso de timeout ou desconexão do client
     ├── style.css      # Pico CSS + ajustes
     ├── app.js         # chess.js, Chessground, fetch/SSE
     ├── features/      # camadas de aprendizado (módulos ES, sem build)
-    │   └── board-read.js  # peças em risco, casas atacadas, centro
+    │   ├── board-read.js  # peças em risco, casas atacadas, centro
+    │   └── drills.js      # seletor e objetivo dos exercícios
     └── favicon.svg    # ícone de cavalo na aba do navegador
 
 xadrez.db               # criado em runtime; fica fora do Git

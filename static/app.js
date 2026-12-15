@@ -4,6 +4,7 @@ import {
   initBoardRead,
   boardReadShapes,
 } from "./features/board-read.js";
+import { initDrills } from "./features/drills.js";
 
 const START_FEN = new Chess().fen();
 const NEUTRAL_EVAL = Object.freeze({
@@ -158,6 +159,7 @@ const state = {
   restoredSession: false,
   restoreCoach: false,
   lastAction: null,
+  drill: null,
 };
 
 const coach = {
@@ -172,6 +174,7 @@ const coach = {
 let ground = null;
 let scrollFrame = null;
 let reviewScrollFrame = null;
+let drillController = null;
 
 function fenKey(fen) {
   return fen.split(" ").slice(0, 4).join(" ");
@@ -197,6 +200,7 @@ async function startGameRecord() {
 }
 
 function ensureGameRecord() {
+  if (state.drill) return Promise.resolve(null);
   if (state.gameId) return Promise.resolve(state.gameId);
   if (state.gamePromise) return state.gamePromise;
 
@@ -408,6 +412,7 @@ function restoreSession() {
 }
 
 function saveSession() {
+  if (state.drill) return;
   if (!state.game || state.analyzing || state.turnPending) return;
 
   const evaluation =
@@ -844,9 +849,9 @@ function init() {
         },
         centerZone: {
           key: "centerZone",
-          color: "#34d399",
-          opacity: 0.32,
-          lineWidth: 5,
+          color: "#5eead4",
+          opacity: 0.62,
+          lineWidth: 6,
         },
       },
     },
@@ -854,6 +859,13 @@ function init() {
 
   bindEvents();
   initBoardRead({ getGame: () => state.game, redraw: applyBoardShapes });
+  void initDrills({
+    onSelect: enterDrill,
+    onRestart: () => restartDrill(),
+    onExit: exitDrill,
+  }).then((controller) => {
+    if (controller) drillController = controller;
+  });
   renderBoard(lastMoveFromHistory());
   renderMoves();
   updateEvalForCurrentFen();
@@ -1401,7 +1413,7 @@ async function analyzeUserMove({ fenBefore, fenAfterUser, uci, lastMove }) {
       body: JSON.stringify({
         fen: fenBefore,
         move: uci,
-        level: state.level,
+        level: state.drill ? 5 : state.level,
         game_id: gameId,
       }),
       signal: controller.signal,
@@ -1488,6 +1500,66 @@ async function handleAnalysisResult(result, signal) {
     state.boardLocked = true;
     updateTurnPill();
   }
+
+  if (state.drill) evaluateDrillTurn(result);
+}
+
+function evaluateDrillTurn(result) {
+  const drill = state.drill;
+  if (!drill) return;
+
+  if (drill.kind === "checkmate") {
+    if (state.game.isCheckmate()) {
+      drillController?.setStatus(
+        "Objetivo cumprido: xeque-mate! O rei não tem casas, não pode capturar nem bloquear.",
+        "success",
+      );
+      appendChatNote("Exercício concluído: xeque-mate.");
+      return;
+    }
+    if (state.game.isStalemate()) {
+      drillController?.setStatus(
+        "Empate por afogamento: o rei ficou sem casas legais, mas não está em xeque. Para dar mate, cada lance seu precisa dar xeque.",
+        "warn",
+      );
+      appendChatNote(
+        "Quase! O rei preto ficou afogado: sem casas, porém sem xeque. Isso é empate, não mate.",
+      );
+      return;
+    }
+    if (state.game.isGameOver()) {
+      drillController?.setStatus(
+        "A posição terminou em empate. Reinicie o exercício e tente de novo.",
+        "warn",
+      );
+      return;
+    }
+    drillController?.setStatus(
+      "O rei preto ainda não está em mate. Continue: tire casas dele e dê xeque.",
+      "info",
+    );
+    return;
+  }
+
+  const accepted = Array.isArray(drill.accepted) ? drill.accepted : [];
+  const solved =
+    accepted.includes(result.user_move?.uci) ||
+    result.classification === "Excelente";
+
+  if (solved) {
+    drillController?.setStatus(
+      "Objetivo cumprido! Esse lance resolve o exercício.",
+      "success",
+    );
+    appendChatNote("Exercício concluído.");
+    return;
+  }
+
+  restartDrill({
+    quiet: true,
+    message:
+      "Esse lance não resolve o exercício. Tabuleiro reiniciado: procure uma peça sem defesa ou um lance que ataque duas peças ao mesmo tempo.",
+  });
 }
 
 function applyBotMove(result) {
@@ -1886,7 +1958,57 @@ function resetGameBoard({ gameId = null, startFen = START_FEN } = {}) {
   return previousGameId;
 }
 
+function enterDrill(drill) {
+  if (!drill) return;
+
+  state.moveController?.abort();
+  state.moveController = null;
+  state.drill = drill;
+  resetGameBoard({ startFen: drill.fen });
+  drillController?.setActive(drill);
+  drillController?.setStatus(
+    "Exercício começou. Você joga de brancas — o objetivo está acima do tabuleiro.",
+    "info",
+  );
+  appendChatNote(`Exercício “${drill.name}”. ${drill.objective}`);
+}
+
+function restartDrill({ quiet = false, message = null } = {}) {
+  const drill = state.drill;
+  if (!drill) return;
+
+  state.moveController?.abort();
+  state.moveController = null;
+  resetGameBoard({ startFen: drill.fen });
+  drillController?.setStatus(
+    message ?? (quiet ? "" : "Exercício reiniciado, posição inicial de volta."),
+    message ? "warn" : "info",
+  );
+  if (!quiet) appendChatNote("Exercício reiniciado.");
+}
+
+function leaveDrillMode() {
+  if (!state.drill) return;
+  state.drill = null;
+  drillController?.setActive(null);
+  drillController?.setStatus("");
+}
+
+function exitDrill() {
+  if (!state.drill) return;
+
+  state.gameId = null;
+  state.restoredSession = false;
+  // O reset acontece ainda com state.drill ativo, para o saveSession()
+  // não sobrescrever a partida normal guardada no navegador.
+  resetGameBoard();
+  leaveDrillMode();
+  appendChatNote("Exercício encerrado. Retomando a partida salva.");
+  void syncWithServerSession();
+}
+
 function startNewGame() {
+  leaveDrillMode();
   const previousGameId = resetGameBoard();
   if (previousGameId) {
     void endGameRecord(previousGameId, "new_game");
@@ -1904,6 +2026,13 @@ function startNewGame() {
 
 async function resignGame() {
   if (state.analyzing || state.turnPending) return;
+
+  if (state.drill) {
+    if (window.confirm("Sair do exercício e voltar para a partida salva?")) {
+      exitDrill();
+    }
+    return;
+  }
 
   const previousGameId = state.gameId;
   const confirmed = window.confirm(
