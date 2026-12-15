@@ -91,9 +91,22 @@
 
         <div class="hint-row">
           <button id="hint-button" type="button" class="secondary outline">Dica</button>
+          <button id="think-help" type="button" class="secondary outline">Me ajude a pensar</button>
           <span class="hint-level" id="hint-level" aria-live="polite"></span>
           <p class="hint-text" id="hint-text" hidden aria-live="polite"></p>
         </div>
+
+        <section class="premove-panel" id="premove-panel" aria-labelledby="premove-title" hidden>
+          <header class="premove-head">
+            <h3 id="premove-title">Antes de confirmar</h3>
+            <p class="premove-sub" id="premove-sub" hidden></p>
+          </header>
+          <ul class="premove-list" id="premove-list"></ul>
+          <div class="premove-actions">
+            <button id="premove-confirm" type="button">Confirmar lance</button>
+            <button id="premove-cancel" type="button" class="secondary outline">Cancelar</button>
+          </div>
+        </section>
 
         <section class="drill-bar" id="drill-bar" aria-label="Exercícios de fundamentos e táticas">
           <div class="drill-picker">
@@ -122,6 +135,10 @@
           <button id="flip-board" type="button" class="secondary outline">Inverter Tabuleiro</button>
           <button id="undo-move" type="button" class="secondary outline" disabled>Desfazer Lance</button>
           <button id="resign-game" type="button" class="secondary outline resign-button">Desistir</button>
+          <label class="think-field" for="think-mode">
+            <input type="checkbox" id="think-mode">
+            Modo pensar
+          </label>
           <label class="level-field board-theme-field" for="board-theme">
             Cor do tabuleiro
             <span class="select-row">

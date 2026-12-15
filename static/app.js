@@ -7,6 +7,7 @@ import {
 import { initDrills } from "./features/drills.js";
 import { renderOpening, openingNotes } from "./features/opening.js";
 import { initHints } from "./features/hints.js";
+import { initThinkMode } from "./features/premove.js";
 
 const START_FEN = new Chess().fen();
 const NEUTRAL_EVAL = Object.freeze({
@@ -89,6 +90,10 @@ const ui = {
   hintButton: $("#hint-button"),
   hintLevel: $("#hint-level"),
   hintText: $("#hint-text"),
+  thinkMode: $("#think-mode"),
+  thinkHelp: $("#think-help"),
+  premovePanel: $("#premove-panel"),
+  premoveList: $("#premove-list"),
   moveList: $("#move-list"),
   moveCount: $("#move-count"),
   chatMessages: $("#chat-messages"),
@@ -139,6 +144,7 @@ const state = {
   orientation: "white",
   level: 3,
   boardLocked: false,
+  thinkPending: false,
   analyzing: false,
   turnPending: false,
   agyAvailable: null,
@@ -183,6 +189,7 @@ let scrollFrame = null;
 let reviewScrollFrame = null;
 let drillController = null;
 let hintsController = null;
+let thinkMode = null;
 
 function fenKey(fen) {
   return fen.split(" ").slice(0, 4).join(" ");
@@ -878,6 +885,10 @@ function init() {
     getGame: () => state.game,
     canAsk: () => canUserMove(),
   });
+  thinkMode = initThinkMode({
+    getGame: () => state.game,
+    canAsk: () => canUserMove(),
+  });
   renderBoard(lastMoveFromHistory());
   renderMoves();
   updateEvalForCurrentFen();
@@ -1045,6 +1056,7 @@ function renderBoard(lastMove) {
     hidden: Boolean(state.drill),
   });
   hintsController?.sync();
+  thinkMode?.sync();
   applyBoardShapes();
 }
 
@@ -1140,6 +1152,9 @@ function updateTurnPill() {
   } else if (state.analyzing) {
     text = "Analisando com Stockfish…";
     mode = "bot-turn";
+  } else if (state.thinkPending) {
+    text = "Pense antes de confirmar";
+    mode = "your-turn";
   } else if (state.boardLocked) {
     text = "Vez do Stockfish…";
     mode = "bot-turn";
@@ -1381,6 +1396,23 @@ async function handleBoardMove(orig, dest) {
   }
 
   const promotion = candidates.some((move) => move.promotion) ? "q" : undefined;
+
+  if (thinkMode?.isEnabled()) {
+    // Segura o tabuleiro até a decisão. O lance só vai ao game/chess.js e ao
+    // /move-and-analyze depois do "Confirmar"; cancelar não chama nada.
+    state.boardLocked = true;
+    state.thinkPending = true;
+    ground?.set({ movable: { color: undefined, dests: new Map() } });
+    updateTurnPill();
+    const proceed = await thinkMode.askMove({ from: orig, to: dest, promotion });
+    state.boardLocked = false;
+    state.thinkPending = false;
+    if (!proceed) {
+      renderBoard(lastMoveFromHistory());
+      return;
+    }
+  }
+
   const fenBefore = state.game.fen();
   let move = null;
 

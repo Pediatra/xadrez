@@ -257,6 +257,13 @@ o caminho do `agy`, se ele existe e qual `AGY_MODEL` está em uso.
   motivo (xeque, captura, defesa, desenvolvimento). O terceiro nível evita
   notação SAN seca. Clicar de novo depois do nível 3 volta ao nível 1; ao mudar
   a posição, a dica é descartada.
+- **Modo pensar** (checkbox ao lado de Desistir) segura o lance antes de
+  enviá-lo: mostra um checklist do que checar (xeques, capturas, peças suas
+  sem defesa suficiente, ameaça do último lance do bot e o que acontece com a
+  casa de destino). **Confirmar lance** segue o fluxo normal; **Cancelar**
+  devolve o tabuleiro à posição anterior sem chamar `/move-and-analyze` nem
+  gravar nada. **Me ajude a pensar** abre o mesmo checklist sem lance pendente.
+  A preferência fica em `localStorage` (`xadrez-think-mode`).
 - A aba **Revisor** mostra o histórico salvo em SQLite: partidas, todos os
   lances com classificação e avaliação, lances desfeitos, estatísticas de
   precisão/perda média, fases e peças mais frágeis, aberturas repetidas e
@@ -396,7 +403,8 @@ O processo é encerrado no `finally` em caso de timeout ou desconexão do client
     │   ├── board-read.js  # peças em risco, casas atacadas, centro
     │   ├── drills.js      # seletor e objetivo dos exercícios
     │   ├── opening.js     # checklist dos princípios de abertura
-    │   └── hints.js       # botão de dica em três níveis
+    │   ├── hints.js       # botão de dica em três níveis
+    │   └── premove.js     # modo pensar e checklist antes do lance
     └── favicon.svg    # ícone de cavalo na aba do navegador
 
 xadrez.db               # criado em runtime; fica fora do Git
