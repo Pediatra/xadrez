@@ -206,6 +206,7 @@ class ChatRequest(BaseModel):
     pgn: str | None = Field(None, max_length=20_000)
     student_level: Literal["beginner", "intermediate", "advanced"] = "beginner"
     analysis: ChatAnalysis | None = None
+    opening_notes: str | None = Field(None, max_length=600)
 
     @field_validator("message")
     @classmethod
@@ -708,6 +709,16 @@ def build_trainer_prompt(request: ChatRequest) -> str:
         "Histórico PGN:",
         _display_pgn(request.pgn),
     ]
+
+    if request.opening_notes:
+        lines.extend(
+            [
+                "",
+                "PRINCÍPIOS DE ABERTURA (avaliação automática da interface)",
+                request.opening_notes.strip(),
+                "Use esses números para comentar a abertura; não invente outros.",
+            ]
+        )
 
     analysis = request.analysis
     if analysis is not None:

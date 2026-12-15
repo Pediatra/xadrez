@@ -5,6 +5,7 @@ import {
   boardReadShapes,
 } from "./features/board-read.js";
 import { initDrills } from "./features/drills.js";
+import { renderOpening, openingNotes } from "./features/opening.js";
 
 const START_FEN = new Chess().fen();
 const NEUTRAL_EVAL = Object.freeze({
@@ -82,6 +83,8 @@ const ui = {
   botLevel: $("#bot-level"),
   boardTheme: $("#board-theme"),
   engineWarning: $("#engine-warning"),
+  openingPanel: $("#opening-panel"),
+  openingList: $("#opening-list"),
   moveList: $("#move-list"),
   moveCount: $("#move-count"),
   chatMessages: $("#chat-messages"),
@@ -1027,6 +1030,11 @@ function renderBoard(lastMove) {
   updateTurnPill();
   updateUndoButton();
   hideCastlingHint();
+  renderOpening(state.game, {
+    panel: ui.openingPanel,
+    list: ui.openingList,
+    hidden: Boolean(state.drill),
+  });
   applyBoardShapes();
 }
 
@@ -2160,6 +2168,7 @@ function buildChatPayload(message, analysis = null) {
     pgn: state.game.pgn(),
     student_level: state.trainerLevel,
     analysis,
+    opening_notes: state.drill ? null : openingNotes(state.game),
   };
 }
 

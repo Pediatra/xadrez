@@ -245,6 +245,11 @@ o caminho do `agy`, se ele existe e qual `AGY_MODEL` está em uso.
   você volta para a partida normal. Nos mates, o afogamento é avisado com uma
   explicação (o rei fica sem casas, mas não está em xeque); nas táticas, vale o
   lance esperado ou qualquer lance classificado como **Excelente**.
+- **Princípios de abertura** aparece automaticamente nos primeiros 10 lances
+  de cada lado, com um checklist curto do seu lado: peão no centro (d4/e4),
+  cavalos e bispos que saíram das casas iniciais, roque feito e avisos de dama
+  adiantada ou peça movida várias vezes. O mesmo resumo é enviado ao treinador
+  (`opening_notes`) para ele comentar a abertura sem inventar números.
 - A aba **Revisor** mostra o histórico salvo em SQLite: partidas, todos os
   lances com classificação e avaliação, lances desfeitos, estatísticas de
   precisão/perda média, fases e peças mais frágeis, aberturas repetidas e
@@ -304,7 +309,7 @@ perda de centipawns, classifica o lance e devolve, na mesma resposta:
 
 Recebe uma mensagem e o contexto opcional da partida e responde com
 `text/event-stream`. O frontend usa `fetch` + `ReadableStream`, pois
-`EventSource` não suporta POST. O campo `student_level` aceita `beginner`
+`EventSource` não suporta POST. O campo O campo opcional `opening_notes` leva o checklist de abertura. `student_level` aceita `beginner`
 (padrão), `intermediate` ou `advanced`; o contexto `analysis` pode incluir a
 `refutation_pv` para o treinador explicar a sequência da lousa.
 
@@ -375,7 +380,8 @@ O processo é encerrado no `finally` em caso de timeout ou desconexão do client
     ├── app.js         # chess.js, Chessground, fetch/SSE
     ├── features/      # camadas de aprendizado (módulos ES, sem build)
     │   ├── board-read.js  # peças em risco, casas atacadas, centro
-    │   └── drills.js      # seletor e objetivo dos exercícios
+    │   ├── drills.js      # seletor e objetivo dos exercícios
+    │   └── opening.js     # checklist dos princípios de abertura
     └── favicon.svg    # ícone de cavalo na aba do navegador
 
 xadrez.db               # criado em runtime; fica fora do Git
